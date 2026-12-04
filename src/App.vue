@@ -1,21 +1,70 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { summarizeEnergy, type FoodEntry } from './domain/energy'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { summarizeEnergy } from './domain/energy'
+import { localDay, mealNames, readDay, saveEntry, type MealEntry, type MealName } from './services/mealStorage'
 
-const mealNames = ['早餐', '午餐', '晚餐'] as const
-type MealName = (typeof mealNames)[number]
-
-const meals = ref(mealNames.map(name => ({ name, foods: [] as FoodEntry[] })))
+const entries = ref<MealEntry[]>([])
+const meals = computed(() => mealNames.map(name => ({
+  name,
+  foods: entries.value.filter(entry => entry.meal === name),
+})))
 const selectedMeal = ref<MealName>('早餐')
 const foodName = ref('')
 const energyInput = ref('')
-const summary = computed(() => summarizeEnergy(meals.value.flatMap(meal => meal.foods)))
+const summary = computed(() => summarizeEnergy(entries.value))
 const maxNameLength = 60
 const error = ref('')
 const energyError = ref('')
 const notice = ref('')
 
-function addFood() {
+const saving = ref(false)
+const loadMessage = ref('')
+let readVersion = 0
+let shownDay = ''
+let midnightTimer: number
+
+async function refreshToday() {
+  const day = localDay()
+  const version = ++readVersion
+  if (day !== shownDay) {
+    entries.value = []
+    shownDay = day
+  }
+  try {
+    const saved = await readDay(day)
+    if (version === readVersion) {
+      entries.value = saved
+      loadMessage.value = ''
+    }
+  } catch {
+    if (version === readVersion) loadMessage.value = '暂时无法读取餐食记录，请刷新重试。'
+  }
+}
+
+function scheduleMidnight() {
+  const nextDay = new Date()
+  nextDay.setHours(24, 0, 0, 0)
+  midnightTimer = window.setTimeout(() => {
+    void refreshToday()
+    scheduleMidnight()
+  }, nextDay.getTime() - Date.now())
+}
+
+onMounted(() => {
+  void refreshToday()
+  scheduleMidnight()
+  window.addEventListener('focus', refreshToday)
+  window.addEventListener('pageshow', refreshToday)
+})
+
+onUnmounted(() => {
+  window.clearTimeout(midnightTimer)
+  window.removeEventListener('focus', refreshToday)
+  window.removeEventListener('pageshow', refreshToday)
+})
+
+async function addFood() {
+  if (saving.value) return
   notice.value = ''
   error.value = ''
   energyError.value = ''
@@ -33,10 +82,18 @@ function addFood() {
     return
   }
 
-  meal.foods.push({ name, kcal: energy === '' ? null : Number(energy) })
-  energyInput.value = ''
-  foodName.value = ''
-  notice.value = '已添加到' + meal.name
+  saving.value = true
+  try {
+    await saveEntry({ day: localDay(), meal: meal.name, name, kcal: energy === '' ? null : Number(energy) })
+    foodName.value = ''
+    energyInput.value = ''
+    notice.value = '已保存到' + meal.name
+    await refreshToday()
+  } catch {
+    notice.value = '保存失败，请检查浏览器是否允许存储、空间是否充足，再重试。'
+  } finally {
+    saving.value = false
+  }
 }
 </script>
 
@@ -50,25 +107,26 @@ function addFood() {
     <form aria-labelledby="entry-title" @submit.prevent="addFood">
       <h2 id="entry-title">记一餐</h2>
       <label for="meal">餐次</label>
-      <select id="meal" v-model="selectedMeal">
+      <select :disabled="saving" id="meal" v-model="selectedMeal">
         <option v-for="meal in meals" :key="meal.name">{{ meal.name }}</option>
       </select>
       <label for="food">食物名称</label>
-      <input id="food" v-model="foodName" :maxlength="maxNameLength"
+      <input :disabled="saving" id="food" v-model="foodName" :maxlength="maxNameLength"
         placeholder="例如：番茄炒蛋" :aria-invalid="Boolean(error)"
         aria-describedby="entry-feedback" @input="error = ''; notice = ''" />
       <label for="energy">这份食物的热量（kcal，选填）</label>
-      <input id="energy" v-model="energyInput" inputmode="numeric"
+      <input :disabled="saving" id="energy" v-model="energyInput" inputmode="numeric"
         :aria-invalid="Boolean(energyError)" aria-describedby="entry-feedback"
         @input="energyError = ''; notice = ''" />
-      <button type="submit">添加记录</button>
+      <button type="submit" :disabled="saving">{{ saving ? '正在保存…' : '添加记录' }}</button>
       <p id="entry-feedback" aria-live="polite">{{ error || energyError || notice }}</p>
     </form>
 
     <section aria-labelledby="meals-title">
       <h2 id="meals-title">今日三餐</h2>
-      <p class="session-note">当前记录仅在本页保留，刷新后会清空。</p>
-      <ul>
+      <p class="session-note">记录保存在这台设备的当前浏览器中。清理网站数据或浏览器自动清理后，记录可能丢失。</p>
+      <p v-if="loadMessage" role="alert">{{ loadMessage }}</p>
+      <ul v-else>
         <li v-for="meal in meals" :key="meal.name">
           <strong>{{ meal.name }}</strong>
           <span v-if="!meal.foods.length">暂无记录</span>
@@ -81,7 +139,7 @@ function addFood() {
       </ul>
     </section>
 
-    <section class="energy-summary" aria-labelledby="energy-title">
+    <section v-if="!loadMessage" class="energy-summary" aria-labelledby="energy-title">
       <h2 id="energy-title">今日已填热量</h2>
       <strong v-if="summary.knownCount">{{ summary.totalKcal }} kcal</strong>
       <span v-else>暂无热量数据</span>
