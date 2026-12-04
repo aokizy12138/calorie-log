@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import DailyGoal from './components/DailyGoal.vue'
 import MealPhoto from './components/MealPhoto.vue'
 import { maxPhotoMiB, PhotoError, preparePhoto } from './services/mealPhoto'
 import { commonFoods } from './config/foods'
@@ -228,6 +229,8 @@ async function addFood() {
       <strong v-if="summary.knownCount">{{ summary.totalKcal }} kcal</strong>
       <span v-else>暂无热量数据</span>
       <p v-if="summary.missingCount">还有 {{ summary.missingCount }} 项未填热量。</p>
+      <DailyGoal :total-kcal="summary.totalKcal" :known-count="summary.knownCount"
+        :missing-count="summary.missingCount" />
       <h3>今日已知主要营养</h3>
       <p v-if="summary.nutrientCount">{{ describeNutrients(summary.nutrients) }}</p>
       <p v-else>暂无主要营养数据。</p>
