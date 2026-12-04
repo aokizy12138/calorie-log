@@ -102,3 +102,12 @@ form p { margin: 0; }
 form p:empty { margin: 0; height: 0; }
 .session-note { margin: 0 0 0.75rem; }
 li span { overflow-wrap: anywhere; }
+
+.food-list {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 100%;
+}
+
+.energy-summary { margin-top: 2rem; }
+.energy-summary strong { font-size: 1.5rem; }
