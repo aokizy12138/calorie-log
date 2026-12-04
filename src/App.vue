@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { commonFoods } from './config/foods'
-import { estimatePortion, summarizeEnergy, type FoodEntry } from './domain/energy'
+import { estimatePortion, summarizeEnergy, withKnownNutrients, type FoodEntry, type Nutrients } from './domain/energy'
 import { localDay, mealNames, readDay, saveEntry, type MealEntry, type MealName } from './services/mealStorage'
 
 const entries = ref<MealEntry[]>([])
@@ -14,7 +14,7 @@ const selectedFoodId = ref('')
 const selectedFood = computed(() => commonFoods.find(food => food.id === selectedFoodId.value))
 const weightInput = ref('')
 const portion = computed(() => selectedFood.value
-  ? estimatePortion(selectedFood.value.kcalPer100g, weightInput.value)
+  ? estimatePortion(selectedFood.value, weightInput.value)
   : null)
 const foodName = ref('')
 const energyInput = ref('')
@@ -30,6 +30,10 @@ let readVersion = 0
 let shownDay = ''
 let midnightTimer: number
 
+function describeNutrients(values: Nutrients) {
+  return `蛋白质 ${values.protein.toFixed(1)} 克 · 碳水化合物 ${values.carbs.toFixed(1)} 克 · 脂肪 ${values.fat.toFixed(1)} 克`
+}
+
 async function refreshToday() {
   const day = localDay()
   const version = ++readVersion
@@ -40,7 +44,7 @@ async function refreshToday() {
   try {
     const saved = await readDay(day)
     if (version === readVersion) {
-      entries.value = saved
+      entries.value = saved.map(withKnownNutrients)
       loadMessage.value = ''
     }
   } catch {
@@ -146,6 +150,7 @@ async function addFood() {
           :aria-invalid="Boolean(energyError)" aria-describedby="portion-note entry-feedback"
           @input="energyError = ''; notice = ''" />
         <p id="portion-note">每 100 克约 {{ selectedFood.kcalPer100g }} kcal<span v-if="portion">，这份约 {{ portion.kcal }} kcal</span>。</p>
+        <p v-if="portion">{{ describeNutrients(portion.nutrients) }}</p>
         <p>估算值，仅供参考，不构成医疗或营养建议。</p>
       </template>
       <template v-else>
@@ -173,6 +178,7 @@ async function addFood() {
           <div v-else class="food-list">
             <span v-for="(food, index) in meal.foods" :key="index">
               {{ food.name }}<template v-if="food.grams !== undefined"> {{ food.grams }} 克</template> · {{ food.kcal === null ? '热量未填' : food.kcal + ' kcal' }}
+              <br />{{ food.nutrients ? describeNutrients(food.nutrients) : '主要营养未知' }}
             </span>
           </div>
         </li>
@@ -184,6 +190,10 @@ async function addFood() {
       <strong v-if="summary.knownCount">{{ summary.totalKcal }} kcal</strong>
       <span v-else>暂无热量数据</span>
       <p v-if="summary.missingCount">还有 {{ summary.missingCount }} 项未填热量。</p>
+      <h3>今日已知主要营养</h3>
+      <p v-if="summary.nutrientCount">{{ describeNutrients(summary.nutrients) }}</p>
+      <p v-else>暂无主要营养数据。</p>
+      <p v-if="entries.length > summary.nutrientCount">有 {{ entries.length - summary.nutrientCount }} 项主要营养未知。</p>
       <p>估算值，仅供参考，不构成医疗或营养建议。</p>
     </section>
   </main>
