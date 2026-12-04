@@ -6,6 +6,7 @@ export type MealName = (typeof mealNames)[number]
 export interface MealEntry extends FoodEntry {
   day: string
   meal: MealName
+  photo?: Blob
 }
 
 export function localDay(date = new Date()): string {

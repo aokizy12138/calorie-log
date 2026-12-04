@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import MealPhoto from './components/MealPhoto.vue'
+import { maxPhotoMiB, PhotoError, preparePhoto } from './services/mealPhoto'
 import { commonFoods } from './config/foods'
 import { estimatePortion, summarizeEnergy, withKnownNutrients, type FoodEntry, type Nutrients } from './domain/energy'
 import { localDay, mealNames, readDay, saveEntry, type MealEntry, type MealName } from './services/mealStorage'
@@ -74,8 +76,30 @@ onUnmounted(() => {
   window.removeEventListener('pageshow', refreshToday)
 })
 
+const photo = ref<Blob>()
+const preparingPhoto = ref(false)
+const photoMessage = ref('')
+
+async function selectPhoto(event: Event) {
+  const input = event.currentTarget as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  input.value = ''
+  photo.value = undefined
+  notice.value = ''
+  photoMessage.value = ''
+  preparingPhoto.value = true
+  try {
+    photo.value = await preparePhoto(file)
+  } catch (error) {
+    photoMessage.value = error instanceof PhotoError ? error.message : '照片处理失败，请重新选图。'
+  } finally {
+    preparingPhoto.value = false
+  }
+}
+
 async function addFood() {
-  if (saving.value) return
+  if (saving.value || preparingPhoto.value) return
   notice.value = ''
   error.value = ''
   energyError.value = ''
@@ -108,7 +132,11 @@ async function addFood() {
 
   saving.value = true
   try {
-    await saveEntry({ day: localDay(), meal: meal.name, ...food })
+    const entry: MealEntry = { day: localDay(), meal: meal.name, ...food }
+    if (photo.value) entry.photo = photo.value
+    await saveEntry(entry)
+    photo.value = undefined
+    photoMessage.value = ''
     if (selectedFoodId.value) {
       weightInput.value = ''
     } else {
@@ -163,7 +191,16 @@ async function addFood() {
           :aria-invalid="Boolean(energyError)" aria-describedby="entry-feedback"
           @input="energyError = ''; notice = ''" />
       </template>
-      <button type="submit" :disabled="saving">{{ saving ? '正在保存…' : '添加记录' }}</button>
+      <label for="photo">餐食照片（选填）</label>
+      <input id="photo" type="file" accept="image/*" :disabled="saving || preparingPhoto"
+        aria-describedby="photo-help photo-status" @change="selectPhoto" />
+      <p id="photo-help">单张最多 {{ maxPhotoMiB }} MB。照片仅供留档，看图估重可能有误差；估算请填写实际分量。</p>
+      <p id="photo-status" aria-live="polite">{{ preparingPhoto ? '正在处理照片…' : photoMessage }}</p>
+      <template v-if="photo">
+        <MealPhoto :photo="photo" alt="待保存的餐食照片" />
+        <button type="button" :disabled="saving" @click="photo = undefined">移除待保存照片</button>
+      </template>
+      <button type="submit" :disabled="saving || preparingPhoto">{{ saving ? '正在保存…' : '添加记录' }}</button>
       <p id="entry-feedback" aria-live="polite">{{ error || energyError || notice }}</p>
     </form>
 
@@ -179,6 +216,7 @@ async function addFood() {
             <span v-for="(food, index) in meal.foods" :key="index">
               {{ food.name }}<template v-if="food.grams !== undefined"> {{ food.grams }} 克</template> · {{ food.kcal === null ? '热量未填' : food.kcal + ' kcal' }}
               <br />{{ food.nutrients ? describeNutrients(food.nutrients) : '主要营养未知' }}
+              <MealPhoto v-if="food.photo" :photo="food.photo" :alt="food.name + '的留档照片'" />
             </span>
           </div>
         </li>
