@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { summarizeEnergy } from './domain/energy'
+import { commonFoods } from './config/foods'
+import { estimatePortion, summarizeEnergy, type FoodEntry } from './domain/energy'
 import { localDay, mealNames, readDay, saveEntry, type MealEntry, type MealName } from './services/mealStorage'
 
 const entries = ref<MealEntry[]>([])
@@ -9,6 +10,12 @@ const meals = computed(() => mealNames.map(name => ({
   foods: entries.value.filter(entry => entry.meal === name),
 })))
 const selectedMeal = ref<MealName>('早餐')
+const selectedFoodId = ref('')
+const selectedFood = computed(() => commonFoods.find(food => food.id === selectedFoodId.value))
+const weightInput = ref('')
+const portion = computed(() => selectedFood.value
+  ? estimatePortion(selectedFood.value.kcalPer100g, weightInput.value)
+  : null)
 const foodName = ref('')
 const energyInput = ref('')
 const summary = computed(() => summarizeEnergy(entries.value))
@@ -68,25 +75,42 @@ async function addFood() {
   notice.value = ''
   error.value = ''
   energyError.value = ''
-  const name = foodName.value.trim()
   const meal = meals.value.find(item => item.name === selectedMeal.value)
-
-  if (!meal || !name || name.length > maxNameLength) {
-    error.value = '请选择餐次，填写 1 至 60 个字符的食物名称。'
+  if (!meal) {
+    error.value = '请选择餐次。'
     return
   }
 
-  const energy = energyInput.value.trim()
-  if (energy && !/^\d{1,5}$/.test(energy)) {
-    energyError.value = '热量请填 0 至 99999 的整数，也可以留空。'
-    return
+  let food: FoodEntry
+  if (selectedFoodId.value) {
+    if (!selectedFood.value || !portion.value) {
+      energyError.value = '请填写大于 0 且小于 10000 的克数，最多一位小数。'
+      return
+    }
+    food = { name: selectedFood.value.name, ...portion.value }
+  } else {
+    const name = foodName.value.trim()
+    const energy = energyInput.value.trim()
+    if (!name || name.length > maxNameLength) {
+      error.value = '请填写 1 至 60 个字符的食物名称。'
+      return
+    }
+    if (energy && !/^\d{1,5}$/.test(energy)) {
+      energyError.value = '热量请填 0 至 99999 的整数，也可以留空。'
+      return
+    }
+    food = { name, kcal: energy === '' ? null : Number(energy) }
   }
 
   saving.value = true
   try {
-    await saveEntry({ day: localDay(), meal: meal.name, name, kcal: energy === '' ? null : Number(energy) })
-    foodName.value = ''
-    energyInput.value = ''
+    await saveEntry({ day: localDay(), meal: meal.name, ...food })
+    if (selectedFoodId.value) {
+      weightInput.value = ''
+    } else {
+      foodName.value = ''
+      energyInput.value = ''
+    }
     notice.value = '已保存到' + meal.name
     await refreshToday()
   } catch {
@@ -110,14 +134,30 @@ async function addFood() {
       <select :disabled="saving" id="meal" v-model="selectedMeal">
         <option v-for="meal in meals" :key="meal.name">{{ meal.name }}</option>
       </select>
-      <label for="food">食物名称</label>
-      <input :disabled="saving" id="food" v-model="foodName" :maxlength="maxNameLength"
-        placeholder="例如：番茄炒蛋" :aria-invalid="Boolean(error)"
-        aria-describedby="entry-feedback" @input="error = ''; notice = ''" />
-      <label for="energy">这份食物的热量（kcal，选填）</label>
-      <input :disabled="saving" id="energy" v-model="energyInput" inputmode="numeric"
-        :aria-invalid="Boolean(energyError)" aria-describedby="entry-feedback"
-        @input="energyError = ''; notice = ''" />
+      <label for="catalog">选择食物</label>
+      <select id="catalog" v-model="selectedFoodId" :disabled="saving"
+        @change="energyError = ''; error = ''; notice = ''">
+        <option value="">手动填写</option>
+        <option v-for="food in commonFoods" :key="food.id" :value="food.id">{{ food.name }}</option>
+      </select>
+      <template v-if="selectedFood">
+        <label for="grams">吃了多少克（可食部分）</label>
+        <input id="grams" v-model="weightInput" inputmode="decimal" :disabled="saving"
+          :aria-invalid="Boolean(energyError)" aria-describedby="portion-note entry-feedback"
+          @input="energyError = ''; notice = ''" />
+        <p id="portion-note">每 100 克约 {{ selectedFood.kcalPer100g }} kcal<span v-if="portion">，这份约 {{ portion.kcal }} kcal</span>。</p>
+        <p>估算值，仅供参考，不构成医疗或营养建议。</p>
+      </template>
+      <template v-else>
+        <label for="food">食物名称</label>
+        <input :disabled="saving" id="food" v-model="foodName" :maxlength="maxNameLength"
+          placeholder="例如：番茄炒蛋" :aria-invalid="Boolean(error)"
+          aria-describedby="entry-feedback" @input="error = ''; notice = ''" />
+        <label for="energy">这份食物的热量（kcal，选填）</label>
+        <input :disabled="saving" id="energy" v-model="energyInput" inputmode="numeric"
+          :aria-invalid="Boolean(energyError)" aria-describedby="entry-feedback"
+          @input="energyError = ''; notice = ''" />
+      </template>
       <button type="submit" :disabled="saving">{{ saving ? '正在保存…' : '添加记录' }}</button>
       <p id="entry-feedback" aria-live="polite">{{ error || energyError || notice }}</p>
     </form>
@@ -132,7 +172,7 @@ async function addFood() {
           <span v-if="!meal.foods.length">暂无记录</span>
           <div v-else class="food-list">
             <span v-for="(food, index) in meal.foods" :key="index">
-              {{ food.name }} · {{ food.kcal === null ? '热量未填' : food.kcal + ' kcal' }}
+              {{ food.name }}<template v-if="food.grams !== undefined"> {{ food.grams }} 克</template> · {{ food.kcal === null ? '热量未填' : food.kcal + ' kcal' }}
             </span>
           </div>
         </li>
@@ -140,7 +180,7 @@ async function addFood() {
     </section>
 
     <section v-if="!loadMessage" class="energy-summary" aria-labelledby="energy-title">
-      <h2 id="energy-title">今日已填热量</h2>
+      <h2 id="energy-title">今日已记录热量</h2>
       <strong v-if="summary.knownCount">{{ summary.totalKcal }} kcal</strong>
       <span v-else>暂无热量数据</span>
       <p v-if="summary.missingCount">还有 {{ summary.missingCount }} 项未填热量。</p>

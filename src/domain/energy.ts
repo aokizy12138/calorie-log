@@ -1,6 +1,15 @@
 export interface FoodEntry {
   name: string
   kcal: number | null
+  grams?: number
+}
+
+export function estimatePortion(kcalPer100g: number, weightInput: string) {
+  const text = weightInput.trim()
+  if (!/^\d{1,4}(?:\.\d)?$/.test(text)) return null
+  const grams = Number(text)
+  if (grams <= 0) return null
+  return { grams, kcal: Math.round(kcalPer100g * grams / 100) }
 }
 
 export function summarizeEnergy(foods: FoodEntry[]) {
