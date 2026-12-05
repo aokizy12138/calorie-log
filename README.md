@@ -69,7 +69,22 @@ npm run preview
 
 目标浏览器为近两年主流版本的 Windows Chrome/Edge、macOS Safari/Chrome、Linux Chrome/Firefox、iOS/iPadOS Safari 和 Android Chrome。各设备需分别实测。桌面浏览器缩小窗口只能辅助检查布局。
 
-阶段 4 将通过 GitHub Actions 自动构建并发布到 GitHub Pages。当前仓库的构建资源路径为 /calorie-log/。公开部署和免登录跨设备访问验收安排在阶段 4。
+### 发布到 GitHub Pages
+
+仓库所有者首次进入 Settings → Pages，在 Build and deployment 的 Source 下选择 GitHub Actions。每次推送到 main 后，GitHub 会执行 .github/workflows/pages.yml，按 package-lock.json 安装依赖，构建网站，再把 dist 发布到 Pages。也可在 Actions → 发布卡路里记录 → Run workflow 选择 main 手动运行。
+
+以后在本地修改并保存文件后，在项目根目录执行下面的命令。先看 git status，把示例中的 src/App.vue 换成这次实际修改的文件，提交说明也换成这次修改的内容。
+
+```sh
+npm run build
+git status --short
+git add -- src/App.vue
+git diff --cached
+git commit -m "调整餐食录入页面"
+git push origin main
+```
+
+在仓库的 Actions 页面打开本次运行。build 和 deploy 都成功后，打开 deploy 给出的 HTTPS 地址。此项目的发布路径为 /calorie-log/。用手机关闭 Wi-Fi，在 Safari 通过蜂窝网络访问，录一餐后刷新确认。浏览器按地址分别保存数据，首次访问公网地址会有独立的记录空间。
 
 ## 阶段 3 整体验收
 
