@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { mealAdvice } from '../domain/mealAdvice'
 import { dailyGoalKey, parseGoal, readGoal, writeGoal } from '../services/dailyGoal'
 
-const props = defineProps<{ totalKcal: number; knownCount: number; missingCount: number }>()
+const props = defineProps<{ totalKcal: number; knownCount: number; missingCount: number; hasDinner: boolean }>()
 const goal = ref<number | null>(null)
 const draft = ref('')
 const feedback = ref('')
@@ -68,6 +69,10 @@ onUnmounted(() => window.removeEventListener('storage', syncGoal))
     <button type="submit">保存目标</button>
     <p id="goal-feedback" aria-live="polite">{{ feedback }}</p>
   </form>
+  <section aria-labelledby="advice-title">
+    <h3 id="advice-title">{{ hasDinner ? '明天的建议' : '下一餐建议' }}</h3>
+    <p>{{ mealAdvice(props, goal) }}</p>
+  </section>
 </template>
 
 <style scoped>

@@ -111,3 +111,50 @@ li span { overflow-wrap: anywhere; }
 
 .energy-summary { margin-top: 2rem; }
 .energy-summary strong { font-size: 1.5rem; }
+
+#meals-title time {
+  display: inline-block;
+  margin-inline-start: 0.5rem;
+  color: #526353;
+  font-size: 1rem;
+  font-weight: normal;
+}
+
+/* 手机上按任务跳转，宽屏将录入区与当日记录并排显示。 */
+.journal { padding-block: clamp(1.5rem, 5vw, 3.5rem); }
+header { margin-bottom: 1.5rem; }
+nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-top: 0.75rem; }
+nav a, .download, summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #345c3d;
+}
+summary { display: list-item; padding-block: 0.7rem; cursor: pointer; }
+.journal-tools { border-top: 2px solid #99aa93; padding-block: 1.25rem; margin-top: 2rem; }
+.download { margin-inline: 0.75rem; }
+.journal-tools details { margin-top: 1rem; }
+:focus-visible { outline: 3px solid #376c4f; outline-offset: 2px; }
+input[aria-invalid="true"] { border: 2px solid #a43c27; }
+input, select { font-size: max(1rem, 16px); scroll-margin-block: 2rem; }
+button:disabled { opacity: 0.65; cursor: wait; }
+h2[id] { scroll-margin-top: 1rem; }
+.entry-form { border-top: 3px solid #537648; }
+.food-list { min-width: 0; }
+.energy-summary { border-top: 2px solid #99aa93; padding-top: 1rem; }
+@media (max-width: 32rem) {
+  .journal { padding-inline: 1rem; }
+  .food-list { width: 100%; }
+  .entry-form button[type="submit"] { justify-self: stretch; }
+}
+@media (min-width: 56rem) {
+  .journal {
+    max-width: 70rem;
+    display: grid;
+    grid-template-columns: minmax(19rem, 0.9fr) minmax(0, 1.3fr);
+    column-gap: clamp(2rem, 5vw, 4rem);
+    align-items: start;
+  }
+  header, .journal-tools { grid-column: 1 / -1; }
+  .entry-form { margin: 0; }
+}

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import DailyGoal from './components/DailyGoal.vue'
+import JournalTools from './components/JournalTools.vue'
 import MealPhoto from './components/MealPhoto.vue'
 import { maxPhotoMiB, PhotoError, preparePhoto } from './services/mealPhoto'
 import { commonFoods } from './config/foods'
 import { estimatePortion, summarizeEnergy, withKnownNutrients, type FoodEntry, type Nutrients } from './domain/energy'
-import { localDay, mealNames, readDay, saveEntry, type MealEntry, type MealName } from './services/mealStorage'
+import { localDay, mealNames, readEntries, saveEntry, type MealEntry, type MealName } from './services/mealStorage'
 
 const entries = ref<MealEntry[]>([])
 const meals = computed(() => mealNames.map(name => ({
@@ -30,7 +31,7 @@ const notice = ref('')
 const saving = ref(false)
 const loadMessage = ref('')
 let readVersion = 0
-let shownDay = ''
+const shownDay = ref(localDay())
 let midnightTimer: number
 
 function describeNutrients(values: Nutrients) {
@@ -40,12 +41,12 @@ function describeNutrients(values: Nutrients) {
 async function refreshToday() {
   const day = localDay()
   const version = ++readVersion
-  if (day !== shownDay) {
+  if (day !== shownDay.value) {
     entries.value = []
-    shownDay = day
+    shownDay.value = day
   }
   try {
-    const saved = await readDay(day)
+    const saved = await readEntries(day)
     if (version === readVersion) {
       entries.value = saved.map(withKnownNutrients)
       loadMessage.value = ''
@@ -158,10 +159,12 @@ async function addFood() {
   <main class="journal">
     <header>
       <h1>卡路里记录</h1>
-      <p>按早、午、晚餐整理一天的饮食。</p>
+      <nav aria-label="页面快捷导航">
+        <a href="#entry-title">记一餐</a><a href="#meals-title">三餐记录</a><a href="#tools-title">备份与离线</a>
+      </nav>
     </header>
 
-    <form aria-labelledby="entry-title" @submit.prevent="addFood">
+    <form class="entry-form" aria-labelledby="entry-title" @submit.prevent="addFood">
       <h2 id="entry-title">记一餐</h2>
       <label for="meal">餐次</label>
       <select :disabled="saving" id="meal" v-model="selectedMeal">
@@ -205,37 +208,40 @@ async function addFood() {
       <p id="entry-feedback" aria-live="polite">{{ error || energyError || notice }}</p>
     </form>
 
-    <section aria-labelledby="meals-title">
-      <h2 id="meals-title">今日三餐</h2>
-      <p class="session-note">记录保存在这台设备的当前浏览器中。清理网站数据或浏览器自动清理后，记录可能丢失。</p>
-      <p v-if="loadMessage" role="alert">{{ loadMessage }}</p>
-      <ul v-else>
-        <li v-for="meal in meals" :key="meal.name">
-          <strong>{{ meal.name }}</strong>
-          <span v-if="!meal.foods.length">暂无记录</span>
-          <div v-else class="food-list">
-            <span v-for="(food, index) in meal.foods" :key="index">
-              {{ food.name }}<template v-if="food.grams !== undefined"> {{ food.grams }} 克</template> · {{ food.kcal === null ? '热量未填' : food.kcal + ' kcal' }}
-              <br />{{ food.nutrients ? describeNutrients(food.nutrients) : '主要营养未知' }}
-              <MealPhoto v-if="food.photo" :photo="food.photo" :alt="food.name + '的留档照片'" />
-            </span>
-          </div>
-        </li>
-      </ul>
-    </section>
+    <div class="review">
+      <section aria-labelledby="meals-title">
+        <h2 id="meals-title">今日三餐 <time :datetime="shownDay">{{ shownDay }}</time></h2>
+        <p class="session-note">记录保存在这台设备的当前浏览器中。清理网站数据或浏览器自动清理后，记录可能丢失。</p>
+        <p v-if="loadMessage" role="alert">{{ loadMessage }}</p>
+        <ul v-else>
+          <li v-for="meal in meals" :key="meal.name">
+            <strong>{{ meal.name }}</strong>
+            <span v-if="!meal.foods.length">暂无记录</span>
+            <div v-else class="food-list">
+              <span v-for="(food, index) in meal.foods" :key="index">
+                {{ food.name }}<template v-if="food.grams !== undefined"> {{ food.grams }} 克</template> · {{ food.kcal === null ? '热量未填' : food.kcal + ' kcal' }}
+                <br />{{ food.nutrients ? describeNutrients(food.nutrients) : '主要营养未知' }}
+                <MealPhoto v-if="food.photo" :photo="food.photo" :alt="food.name + '的留档照片'" />
+              </span>
+            </div>
+          </li>
+        </ul>
+      </section>
 
-    <section v-if="!loadMessage" class="energy-summary" aria-labelledby="energy-title">
-      <h2 id="energy-title">今日已记录热量</h2>
-      <strong v-if="summary.knownCount">{{ summary.totalKcal }} kcal</strong>
-      <span v-else>暂无热量数据</span>
-      <p v-if="summary.missingCount">还有 {{ summary.missingCount }} 项未填热量。</p>
-      <DailyGoal :total-kcal="summary.totalKcal" :known-count="summary.knownCount"
-        :missing-count="summary.missingCount" />
-      <h3>今日已知主要营养</h3>
-      <p v-if="summary.nutrientCount">{{ describeNutrients(summary.nutrients) }}</p>
-      <p v-else>暂无主要营养数据。</p>
-      <p v-if="entries.length > summary.nutrientCount">有 {{ entries.length - summary.nutrientCount }} 项主要营养未知。</p>
-      <p>估算值，仅供参考，不构成医疗或营养建议。</p>
-    </section>
+      <section v-if="!loadMessage" class="energy-summary" aria-labelledby="energy-title">
+        <h2 id="energy-title">今日已记录热量</h2>
+        <strong v-if="summary.knownCount">{{ summary.totalKcal }} kcal</strong>
+        <span v-else>暂无热量数据</span>
+        <p v-if="summary.missingCount">还有 {{ summary.missingCount }} 项未填热量。</p>
+        <DailyGoal :total-kcal="summary.totalKcal" :known-count="summary.knownCount"
+          :missing-count="summary.missingCount" :has-dinner="entries.some(entry => entry.meal === '晚餐')" />
+        <h3>今日已知主要营养</h3>
+        <p v-if="summary.nutrientCount">{{ describeNutrients(summary.nutrients) }}</p>
+        <p v-else>暂无主要营养数据。</p>
+        <p v-if="entries.length > summary.nutrientCount">有 {{ entries.length - summary.nutrientCount }} 项主要营养未知。</p>
+        <p>估算值，仅供参考，不构成医疗或营养建议。</p>
+      </section>
+    </div>
+    <JournalTools />
   </main>
 </template>

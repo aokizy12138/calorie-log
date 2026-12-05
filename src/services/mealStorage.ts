@@ -41,7 +41,7 @@ export async function saveEntry(entry: MealEntry): Promise<void> {
   }
 }
 
-export async function readDay(day: string): Promise<MealEntry[]> {
+export async function readEntries(day?: string): Promise<MealEntry[]> {
   const db = await openDatabase()
   try {
     return await new Promise<MealEntry[]>((resolve, reject) => {
