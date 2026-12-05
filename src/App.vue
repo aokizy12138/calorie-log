@@ -4,7 +4,7 @@ import DailyGoal from './components/DailyGoal.vue'
 import JournalTools from './components/JournalTools.vue'
 import MealPhoto from './components/MealPhoto.vue'
 import { maxPhotoMiB, PhotoError, preparePhoto } from './services/mealPhoto'
-import { commonFoods } from './config/foods'
+import { commonFoods, foodGroups } from './config/foods'
 import { estimatePortion, summarizeEnergy, withKnownNutrients, type FoodEntry, type Nutrients } from './domain/energy'
 import { localDay, mealNames, readEntries, saveEntry, type MealEntry, type MealName } from './services/mealStorage'
 
@@ -174,15 +174,26 @@ async function addFood() {
       <select id="catalog" v-model="selectedFoodId" :disabled="saving"
         @change="energyError = ''; error = ''; notice = ''">
         <option value="">手动填写</option>
-        <option v-for="food in commonFoods" :key="food.id" :value="food.id">{{ food.name }}</option>
+        <optgroup v-for="group in foodGroups" :key="group.name" :label="group.name">
+          <option v-for="food in group.foods" :key="food.id" :value="food.id">{{ food.name }}</option>
+        </optgroup>
       </select>
       <template v-if="selectedFood">
+        <details v-if="selectedFood.recipe" :key="selectedFood.id">
+          <summary>参考配方 · {{ selectedFood.recipe.grams }} 克一份</summary>
+          <p>{{ selectedFood.recipe.composition }}。</p>
+          <p>按上面配料估算。额外的油和酱汁请单独记录；配料差异较大时，可以逐项录入。</p>
+          <p v-if="selectedFood.recipe.inspiration">搭配灵感来自
+            <a :href="selectedFood.recipe.inspiration.url" target="_blank" rel="noopener noreferrer">{{ selectedFood.recipe.inspiration.author }} 的食谱</a>。克数为本项目参考配方。
+          </p>
+        </details>
         <label for="grams">吃了多少克（可食部分）</label>
         <input id="grams" v-model="weightInput" inputmode="decimal" :disabled="saving"
           :aria-invalid="Boolean(energyError)" aria-describedby="portion-note entry-feedback"
           @input="energyError = ''; notice = ''" />
-        <p id="portion-note">每 100 克约 {{ selectedFood.kcalPer100g }} kcal<span v-if="portion">，这份约 {{ portion.kcal }} kcal</span>。</p>
+        <p id="portion-note">每 100 克约 {{ Math.round(selectedFood.kcalPer100g) }} kcal<span v-if="portion">，这份约 {{ portion.kcal }} kcal</span>。</p>
         <p v-if="portion">{{ describeNutrients(portion.nutrients) }}</p>
+        <p v-if="selectedFood.fdcId"><a :href="`https://fdc.nal.usda.gov/food-details/${selectedFood.fdcId}/nutrients`" target="_blank" rel="noopener noreferrer">查看这项食材的 USDA 数据</a></p>
         <p>估算值，仅供参考，不构成医疗或营养建议。</p>
       </template>
       <template v-else>
